@@ -1,3 +1,8 @@
+using System;
+using System.Drawing;
+using System.IO;
+using System.Windows.Forms;
+
 namespace NoUpdater;
 
 public partial class MainForm : Form
@@ -55,11 +60,18 @@ public partial class MainForm : Form
         // Load icon
         try
         {
-            this.Icon = new Icon("icon.ico");
+            var assembly = System.Reflection.Assembly.GetExecutingAssembly();
+            using (var stream = assembly.GetManifestResourceStream("NoUpdater.icon.ico"))
+            {
+                if (stream != null)
+                {
+                    this.Icon = new Icon(stream);
+                }
+            }
         }
         catch
         {
-            // Icon file not found, continue without it
+            // Icon resource not found, continue without it
         }
 
         // Title label
