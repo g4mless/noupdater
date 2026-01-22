@@ -2,7 +2,9 @@ namespace NoUpdater;
 
 public partial class MainForm : Form
 {
-    private CheckBox toggleCheckBox = null!;
+    private RadioButton disableRadioButton = null!;
+    private RadioButton enableRadioButton = null!;
+    private Button applyButton = null!;
     private Label statusLabel = null!;
     private Label descriptionLabel = null!;
     private Label infoLabel = null!;
@@ -10,16 +12,43 @@ public partial class MainForm : Form
 
     public MainForm()
     {
-        InitializeComponent();
-        InitializeCustomComponents();
-        LoadCurrentStatus();
+        try
+        {
+            InitializeComponent();
+            InitializeCustomComponents();
+            LoadCurrentStatus();
+            CheckAdminPrivileges();
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"Error initializing form: {ex.Message}\n\nStack trace:\n{ex.StackTrace}", 
+                "Initialization Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            throw;
+        }
+    }
+
+    private void CheckAdminPrivileges()
+    {
+        bool isAdmin = new System.Security.Principal.WindowsPrincipal(
+            System.Security.Principal.WindowsIdentity.GetCurrent())
+            .IsInRole(System.Security.Principal.WindowsBuiltInRole.Administrator);
+
+        if (!isAdmin)
+        {
+            MessageBox.Show(
+                "This application is not running with Administrator privileges.\n\n" +
+                "To modify Windows Update settings, please run this application as Administrator.",
+                "Administrator Required",
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Warning);
+        }
     }
 
     private void InitializeCustomComponents()
     {
         // Form settings
         this.Text = "NoUpdater";
-        this.Size = new Size(340, 260);
+        this.Size = new Size(340, 280);
         this.FormBorderStyle = FormBorderStyle.FixedSingle;
         this.MaximizeBox = false;
         this.StartPosition = FormStartPosition.CenterScreen;
@@ -44,34 +73,63 @@ public partial class MainForm : Form
         };
         this.Controls.Add(titleLabel);
 
-        // Toggle checkbox (styled as toggle)
-        toggleCheckBox = new CheckBox
-        {
-            Location = new Point(20, 60),
-            Size = new Size(120, 24),
-            Appearance = Appearance.Button,
-            FlatStyle = FlatStyle.Flat,
-            TextAlign = ContentAlignment.MiddleCenter,
-            Font = new Font("Segoe UI", 9)
-        };
-        toggleCheckBox.FlatAppearance.BorderSize = 0;
-        toggleCheckBox.CheckedChanged += ToggleCheckBox_CheckedChanged;
-        this.Controls.Add(toggleCheckBox);
-
         // Status label
         statusLabel = new Label
         {
-            Location = new Point(150, 63),
+            Location = new Point(20, 50),
             AutoSize = true,
             Font = new Font("Segoe UI", 9, FontStyle.Bold)
         };
         this.Controls.Add(statusLabel);
 
+        // Radio buttons group
+        var radioGroupBox = new GroupBox
+        {
+            Text = "Windows Update Control",
+            Location = new Point(20, 75),
+            Size = new Size(280, 60),
+            Font = new Font("Segoe UI", 9)
+        };
+        this.Controls.Add(radioGroupBox);
+
+        disableRadioButton = new RadioButton
+        {
+            Text = "Disable Windows Update",
+            Location = new Point(10, 20),
+            AutoSize = true,
+            Font = new Font("Segoe UI", 9)
+        };
+        radioGroupBox.Controls.Add(disableRadioButton);
+
+        enableRadioButton = new RadioButton
+        {
+            Text = "Enable Windows Update",
+            Location = new Point(10, 38),
+            AutoSize = true,
+            Font = new Font("Segoe UI", 9)
+        };
+        radioGroupBox.Controls.Add(enableRadioButton);
+
+        // Apply button
+        applyButton = new Button
+        {
+            Text = "Apply",
+            Location = new Point(220, 145),
+            Size = new Size(80, 28),
+            Font = new Font("Segoe UI", 9),
+            BackColor = Color.FromArgb(0, 120, 215),
+            ForeColor = Color.White,
+            FlatStyle = FlatStyle.Flat
+        };
+        applyButton.FlatAppearance.BorderSize = 0;
+        applyButton.Click += ApplyButton_Click;
+        this.Controls.Add(applyButton);
+
         // Separator
         var separator = new Label
         {
             BorderStyle = BorderStyle.Fixed3D,
-            Location = new Point(20, 100),
+            Location = new Point(20, 185),
             Size = new Size(280, 2)
         };
         this.Controls.Add(separator);
@@ -80,7 +138,7 @@ public partial class MainForm : Form
         descriptionLabel = new Label
         {
             Text = "This software does:",
-            Location = new Point(20, 115),
+            Location = new Point(20, 195),
             AutoSize = true,
             Font = new Font("Segoe UI", 9)
         };
@@ -89,8 +147,8 @@ public partial class MainForm : Form
         // Info label
         infoLabel = new Label
         {
-            Location = new Point(20, 135),
-            Size = new Size(280, 80),
+            Location = new Point(20, 215),
+            Size = new Size(280, 50),
             Font = new Font("Segoe UI", 8),
             Text = "- Service disable (wuauserv, UsoSvc, WaaSMedicSvc, BITS, DoSvc)\n" +
                    "- Policies: NoAutoUpdate, WSUS redirection, block WU internet\n" +
@@ -107,70 +165,81 @@ public partial class MainForm : Form
 
     private void UpdateUI()
     {
-        toggleCheckBox.Checked = isWindowsUpdateDisabled;
-        
+        // Update radio buttons based on current status
         if (isWindowsUpdateDisabled)
         {
-            toggleCheckBox.Text = "Disabled";
-            toggleCheckBox.BackColor = Color.FromArgb(0, 99, 177); // Blue
-            toggleCheckBox.ForeColor = Color.White;
-            statusLabel.Text = "Disabled";
+            disableRadioButton.Checked = true;
+            statusLabel.Text = "Current Status: Windows Update is Disabled";
             statusLabel.ForeColor = Color.FromArgb(0, 99, 177);
         }
         else
         {
-            toggleCheckBox.Text = "Running";
-            toggleCheckBox.BackColor = Color.FromArgb(220, 53, 69); // Red
-            toggleCheckBox.ForeColor = Color.White;
-            statusLabel.Text = "Running";
+            enableRadioButton.Checked = true;
+            statusLabel.Text = "Current Status: Windows Update is Running";
             statusLabel.ForeColor = Color.FromArgb(220, 53, 69);
         }
     }
 
-    private void ToggleCheckBox_CheckedChanged(object? sender, EventArgs e)
+    private void ApplyButton_Click(object? sender, EventArgs e)
     {
-        bool targetState = toggleCheckBox.Checked;
+        // Determine what action to take based on radio button selection
+        bool wantsDisabled = disableRadioButton.Checked;
 
-        if (targetState)
+        // If already in desired state, do nothing
+        if (wantsDisabled == isWindowsUpdateDisabled)
         {
-            // Disable Windows Update
-            if (ExecuteDisableScript())
+            MessageBox.Show("Windows Update is already in the desired state.", "No Change Needed",
+                MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+
+        // Disable the apply button during operation
+        applyButton.Enabled = false;
+        this.Cursor = Cursors.WaitCursor;
+
+        try
+        {
+            bool success;
+            if (wantsDisabled)
             {
-                isWindowsUpdateDisabled = true;
-                MessageBox.Show("Windows Update disabled successfully.", "Success", 
-                    MessageBoxButtons.OK, MessageBoxIcon.Information);
+                // Disable Windows Update
+                success = ExecuteDisableScript();
+                if (success)
+                {
+                    isWindowsUpdateDisabled = true;
+                    UpdateUI();
+                    MessageBox.Show("Windows Update has been disabled successfully.", "Success",
+                        MessageBoxButtons.OK, MessageBoxIcon.Information);
+                }
+                else
+                {
+                    MessageBox.Show("Failed to disable Windows Update.\n\nPlease ensure you are running as Administrator.",
+                        "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                }
             }
             else
             {
-                toggleCheckBox.CheckedChanged -= ToggleCheckBox_CheckedChanged;
-                toggleCheckBox.Checked = false;
-                toggleCheckBox.CheckedChanged += ToggleCheckBox_CheckedChanged;
-                MessageBox.Show("Failed to disable Windows Update. Please run as Administrator.", 
-                    "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
-                return;
+                // Enable Windows Update
+                success = ExecuteEnableScript();
+                if (success)
+                {
+                    isWindowsUpdateDisabled = false;
+                    UpdateUI();
+                    MessageBox.Show("Windows Update has been restored successfully.", "Success",
+                        MessageBoxButtons.OK, MessageBoxIcon.Information);
+                }
+                else
+                {
+                    MessageBox.Show("Failed to restore Windows Update.\n\nPlease ensure you are running as Administrator.",
+                        "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                }
             }
         }
-        else
+        finally
         {
-            // Enable Windows Update
-            if (ExecuteEnableScript())
-            {
-                isWindowsUpdateDisabled = false;
-                MessageBox.Show("Windows Update restored successfully.", "Success", 
-                    MessageBoxButtons.OK, MessageBoxIcon.Information);
-            }
-            else
-            {
-                toggleCheckBox.CheckedChanged -= ToggleCheckBox_CheckedChanged;
-                toggleCheckBox.Checked = true;
-                toggleCheckBox.CheckedChanged += ToggleCheckBox_CheckedChanged;
-                MessageBox.Show("Failed to restore Windows Update. Please run as Administrator.", 
-                    "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
-                return;
-            }
+            applyButton.Enabled = true;
+            this.Cursor = Cursors.Default;
         }
-
-        UpdateUI();
     }
 
     private bool ReadWindowsUpdateStatus()
@@ -222,17 +291,21 @@ public partial class MainForm : Form
 
     private bool RunPowerShellScript(string script)
     {
+        string tempScriptPath = "";
         try
         {
+            // Write script to a temporary file
+            tempScriptPath = Path.Combine(Path.GetTempPath(), $"noupdater_{Guid.NewGuid()}.ps1");
+            File.WriteAllText(tempScriptPath, script);
+
             var startInfo = new System.Diagnostics.ProcessStartInfo
             {
                 FileName = "powershell.exe",
-                Arguments = $"-ExecutionPolicy Bypass -Command \"{script.Replace("\"", "`\"")}\"",
+                Arguments = $"-ExecutionPolicy Bypass -NoProfile -File \"{tempScriptPath}\"",
                 UseShellExecute = false,
                 CreateNoWindow = true,
                 RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                Verb = "runas" // This ensures it runs with admin privileges
+                RedirectStandardError = true
             };
 
             using var process = System.Diagnostics.Process.Start(startInfo);
@@ -240,11 +313,39 @@ public partial class MainForm : Form
                 return false;
 
             process.WaitForExit();
+            
+            // Read output for debugging
+            string output = process.StandardOutput.ReadToEnd();
+            string error = process.StandardError.ReadToEnd();
+            
+            if (process.ExitCode != 0 && !string.IsNullOrEmpty(error))
+            {
+                MessageBox.Show($"PowerShell error:\n{error}", "Script Error", 
+                    MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+            
             return process.ExitCode == 0;
         }
-        catch
+        catch (Exception ex)
         {
+            MessageBox.Show($"Error executing PowerShell: {ex.Message}", "Error", 
+                MessageBoxButtons.OK, MessageBoxIcon.Error);
             return false;
+        }
+        finally
+        {
+            // Clean up temp file
+            try
+            {
+                if (!string.IsNullOrEmpty(tempScriptPath) && File.Exists(tempScriptPath))
+                {
+                    File.Delete(tempScriptPath);
+                }
+            }
+            catch
+            {
+                // Ignore cleanup errors
+            }
         }
     }
 }
