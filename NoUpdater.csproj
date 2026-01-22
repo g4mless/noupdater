@@ -19,4 +19,8 @@
     <EmbeddedResource Include="enable.ps1" />
   </ItemGroup>
 
+  <ItemGroup>
+    <None Include="icon.ico" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>
